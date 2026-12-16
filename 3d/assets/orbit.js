@@ -7,7 +7,7 @@ const stage=banner?.querySelector('.backdrop')||$('stage'),canvas=$('city')
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 // Banner layouts use the same buildings and renderer with page-specific cameras.
 const shots={
- about:     {district:0,yaw:-.41,pitch:.52,extent:7.0},
+ about:     {emblem:true,yaw:-.26,pitch:.37,extent:6.3},
  group:     {yaw:.08,pitch:.58,extent:17.4},
  business:  {yaw:-.36,pitch:.48,extent:14.7,spokes:true},
  company:   {district:2,yaw:1.08,pitch:.62,extent:7.3},
@@ -19,7 +19,9 @@ const shot=banner?(shots[document.body.dataset.page]||shots.group):null
 const district=shot?shot.district:Number($('view').dataset.district),solo=Number.isInteger(district)
 const focusYaw=shot?.yaw??(solo?[.62,-.46,.17,1.2,-1.24,2.6][district]:0)
 const basePitch=shot?.pitch??(solo?.6:.685)
-const sites=solo?[{x:0,z:0,design:district}]:Array.from({length:6},(_,i)=>{
+const emblemOnly=shot?.emblem===true
+if(emblemOnly)stage.dataset.scene='emblem'
+const sites=emblemOnly?[]:solo?[{x:0,z:0,design:district}]:Array.from({length:6},(_,i)=>{
  const a=i*tau/6-pi/2
  return {x:cos(a)*9.35,z:sin(a)*9.35}
 })
@@ -27,6 +29,10 @@ const cam={x:0,z:0,pitch:basePitch,yaw:focusYaw,cx:.68,cy:.58}
 const arcs=solo?[]:sites.map((s,i)=>({
  a:[s.x,1.2,s.z],b:[sites[(i+1)%6].x,1.2,sites[(i+1)%6].z],
  clr:[.18,.59,.88],lift:1.75,thick:.045,intensity:.72,phase:i*.13}))
+if(!shot&&!solo)for(const [i,s] of sites.entries()){
+ const color=districtTints[i].map((c,k)=>c*.48+[.12,.58,1][k]*.52)
+ arcs.push({a:[s.x,.52,s.z],b:[s.x*.365,.44,s.z*.365],clr:color,lift:.59,thick:.032,intensity:.29,phase:i*.33})
+}
 if(shot?.spokes)for(const [i,s] of sites.entries()){
  arcs.push({a:[0,1.62,0],b:[s.x,1.35,s.z],clr:[.34,.8,1],lift:2.5,thick:.048,intensity:.6,phase:i*.21})
 }
@@ -34,6 +40,14 @@ const particles=[]
 const params=new Float32Array(42*4)
 const colors=districtTints
 const height=solo?[[2.7,4.5,3.2,2.5,1.9,1.6],[3.2,2.1,4.45,3,1.6,2.6],[4.65,2.8,1.6,1.9,2.6,3],[2.5,4.1,1.8,2.8,4,1.65],[2,2.65,3.4,4.25,3.45,2],[2.85,3.6,1.6,2.2,2.35,4.35]][district]:[2.18,3.7,2.56,2.04,2.85,1.8]
+const overview=!shot&&!solo
+const limited=navigator.connection?.saveData||navigator.hardwareConcurrency<=4
+const renderURL=document.currentScript?.src&&new URL('city.js',document.currentScript.src).href
+let introStart,slowFrames=0,eco=limited
+const newVisit=performance.getEntriesByType('navigation')[0]?.type==='navigate'
+const withinSite=!!window.navigation?.activation?.from?.url||!!document.referrer
+const initialVisit=overview&&newVisit&&!withinSite&&!location.hash
+const approaching=newVisit&&(solo||emblemOnly)
 let visible=true,dirty=true,seconds=0,raf=0,last=0,renderer,compact=false
 for(let i=0;i<sites.length;i++){
  const rgb=colors[solo?district:i]
@@ -47,7 +61,7 @@ function update(){
 function resize(){
  cam.w=stage.clientWidth;cam.h=stage.clientHeight
  compact=shot?matchMedia("(max-width:680px)").matches:stage.offsetTop>0
- const ratio=Math.min(1.65,devicePixelRatio||1,Math.sqrt((shot?1100000:1950000)/Math.max(1,cam.w*cam.h)))
+ const ratio=Math.min(eco?1.22:1.65,devicePixelRatio||1,Math.sqrt((eco?720000:shot?1100000:1950000)/Math.max(1,cam.w*cam.h)))
  renderer.resize(Math.round(cam.w*ratio),Math.round(cam.h*ratio))
  update()
 }
@@ -60,6 +74,12 @@ function draw(project){
   const tablet=!compact&&w<=900
   cam.cx=compact?.5:tablet?.8:.733
   cam.cy=compact?(solo?.742:.65):(solo?.711:.615)
+  if(emblemOnly){
+    cam.cy=compact?.787:tablet?.79:.813
+    cam.sx=cam.sy=Math.min(w*(compact?.84:tablet?.395:.39)/7,h*(compact?.81:.775)/shot.extent)
+    ribbons=lineData();renderer.draw(cam,seconds,params,-1,ribbons,0)
+    return
+  }
   const span=compact?.76:tablet?.79:.855
   const widthLimit=solo?(compact?.39:.35)/5.8:(compact?.84:tablet?.52:.49)/22
   cam.sx=cam.sy=Math.min(w*widthLimit,h*span/shot.extent)
@@ -103,12 +123,21 @@ function tick(now){
  raf=0
  if(document.hidden||!visible||!renderer)return
  const paused=reduced.matches
- const dt=Math.min(.095,(now-last)/1000)
- if(dirty||(!paused&&dt>=(compact?.055:.045))){
+ const elapsed=(now-last)/1000
+ const dt=Math.min(.095,elapsed)
+ if(introStart===undefined)introStart=now
+ if(paused||!(initialVisit||approaching))introStart=now-2000
+ cam.entrance=initialVisit?clamp((now-introStart)/1190,0,1):1
+ if(approaching)cam.zoom=1-.21*(1-clamp((now-introStart)/580,0,1))**3
+ // Lower fill rate once on slow devices. Don't penalize a tab switch.
+ if(!eco&&elapsed<.32&&elapsed>.098&&++slowFrames===9){
+   eco=true;resize();return
+ }else if(elapsed<.085)slowFrames=0
+ if(dirty||(!paused&&dt>=(cam.entrance<1?.03:eco?.078:compact?.055:.045))){
    if(!paused)seconds+=dt
    last=now;draw(dirty);dirty=false
  }
- if(!paused)raf=requestAnimationFrame(tick)
+ if(!paused&&!raf)raf=requestAnimationFrame(tick)
 }
 // Keep the parent link over the matching landmark in the still artwork.
 function positionHub(x,y,size){
@@ -128,7 +157,7 @@ function placeStill(){
  stage.classList.add('still')
 }
 function fallback(){
- renderer=null;document.body.classList.add('no-gl')
+ renderer=null;stage.classList.add('still');document.body.classList.add('no-gl')
  if(banner)banner.dataset.render='still'
  if($('hub')&&!stillObserver){
    stillObserver=new ResizeObserver(placeStill)
@@ -136,32 +165,109 @@ function fallback(){
  }
  placeStill()
 }
+function sceneOptions(){
+ return {emblemOnly,solo,sites,limited,cam:{yaw:cam.yaw},smallBanner:matchMedia('(max-width:680px)').matches,highQuality:innerWidth>760&&!eco}
+}
+// On compact screens let the GPU thread prepare its own WebGL context.
+// Send geometry once per resize, and coalesce animation ticks while busy.
+async function prepareWorker(){
+ let worker,timeout,transferred=false
+ const drop=()=>{
+   clearTimeout(timeout)
+   worker?.terminate()
+   if(transferred)fallback()
+   else prepare()
+ }
+ try{
+   const scene=sceneOptions()
+   if(!solo){
+     const photo=new Image()
+     photo.src=emblemImage
+     await photo.decode()
+     scene.art=await createImageBitmap(photo)
+   }
+   worker=new Worker(renderURL)
+   const surface=canvas.transferControlToOffscreen()
+   transferred=true
+   let busy=false,waiting,version=0
+   function paint(frame){
+     busy=true
+     worker.postMessage(frame)
+   }
+   worker.onmessage=({data})=>{
+     if(data==='lost'){drop();return}
+     if(data==='painted'){
+       busy=false
+       if(waiting){const next=waiting;waiting=null;paint(next)}
+       return
+     }
+     if(data!=='ready')return
+     clearTimeout(timeout)
+     renderer={
+       resize(w,h){waiting=null;worker.postMessage({resize:[w,h]})},
+       draw(cam,time,params,active,arcs){
+         const next={cam:{...cam},time}
+         if(version!==arcs.version||waiting?.arcs){
+           version=arcs.version;next.arcs=arcs;next.version=version
+         }
+         if(busy)waiting=next
+         else paint(next)
+       }
+     }
+     stage.dataset.render='worker'
+     document.body.classList.remove('no-gl')
+     resize()
+   }
+   worker.onerror=drop
+   timeout=setTimeout(drop,4500)
+   worker.postMessage({canvas:surface,scene,params},scene.art?[surface,scene.art]:[surface])
+ }catch{drop()}
+}
+// Spread GL preparation across short tasks. Keep the normal links responsive.
+function prepare(){
+ const iterator=initGL(canvas,sceneOptions())
+ function advance(){
+  try{
+   const began=performance.now()
+   for(;;){
+    const step=iterator.next()
+    if(step.done){
+     renderer=step.value
+     stage.classList.remove('still')
+     document.body.classList.remove('no-gl')
+     if(banner)delete banner.dataset.render
+     resize()
+     return
+    }
+    if(!reduced.matches&&performance.now()-began>=6){
+     setTimeout(advance,0)
+     return
+    }
+   }
+  }catch(e){console.warn(e.message);fallback()}
+ }
+ advance()
+}
 function start(){
- try{renderer=initGL(canvas)}catch(e){console.warn(e.message);fallback();return}
- document.body.classList.remove('no-gl')
  const sync=()=>{last=performance.now();update()}
  reduced.addEventListener('change',sync)
  window.addEventListener('pageshow',e=>{if(e.persisted)sync()})
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fallback()})
- canvas.addEventListener('webglcontextrestored',()=>{
-  try{renderer=initGL(canvas);stage.classList.remove("still");document.body.classList.remove('no-gl');if(banner)delete banner.dataset.render;resize()}
-  catch(e){console.warn(e.message);fallback()}
- })
+ canvas.addEventListener('webglcontextrestored',prepare)
  document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelAnimationFrame(raf);raf=0}else update()})
  new IntersectionObserver(([v])=>{
    if(visible!==v.isIntersecting){visible=v.isIntersecting;if(!visible){cancelAnimationFrame(raf);raf=0}else update()}
  }).observe(stage)
- try{resize()}catch(e){console.warn(e.message);fallback();return}
+ if(renderURL&&location.protocol!=='file:'&&innerWidth<=900&&!reduced.matches&&
+   window.Worker&&window.OffscreenCanvas&&canvas.transferControlToOffscreen&&window.createImageBitmap)prepareWorker()
+ else prepare()
  new ResizeObserver(()=>{if(renderer)resize()}).observe(stage)
  document.fonts.ready.then(update)
 }
-// On the directory let the visible card paint before allocating the 3D scene.
+// Let type and the first listing paint before preparing a large scene.
 const firstCard=document.querySelector('.tiles .tile img')
-if(firstCard&&!reduced.matches){
- const paintCard=firstCard.decode().catch(()=>{})
- const deadline=new Promise(resolve=>setTimeout(resolve,400))
- Promise.race([paintCard,deadline]).then(()=>requestAnimationFrame(()=>{
-   // Allow the first visible company image and fonts to reach the screen.
-   setTimeout(start,matchMedia('(max-width:680px)').matches?115:0)
- }))
+if(!reduced.matches&&(firstCard||overview)){
+ const firstPaint=firstCard?firstCard.decode().catch(()=>{}):document.fonts.load('16px UD','未来').catch(()=>{})
+ const deadline=new Promise(resolve=>setTimeout(resolve,260))
+ Promise.race([firstPaint,deadline]).then(()=>requestAnimationFrame(()=>setTimeout(start,0)))
 }else start()
