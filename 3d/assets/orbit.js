@@ -5,10 +5,6 @@ const labels=Array.from(document.querySelectorAll('[data-i]'))
 const banner=document.querySelector('.banner')
 const stage=banner?.querySelector('.backdrop')||$('stage'),canvas=$('city')
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
-const motionKey='libertas:motion-paused'
-function wasStopped(){
- try{return sessionStorage.getItem(motionKey)==='1'}catch{return false}
-}
 // Banner layouts use the same buildings and renderer with page-specific cameras.
 const shots={
  about:     {district:0,yaw:-.41,pitch:.52,extent:7.0},
@@ -36,9 +32,9 @@ if(shot?.spokes)for(const [i,s] of sites.entries()){
 }
 const particles=[]
 const params=new Float32Array(42*4)
-const colors=[[.30,.75,.98],[.38,.89,.96],[.54,.70,1],[.44,.84,1],[.29,.79,.95],[.54,.79,1]]
+const colors=districtTints
 const height=solo?[[2.7,4.5,3.2,2.5,1.9,1.6],[3.2,2.1,4.45,3,1.6,2.6],[4.65,2.8,1.6,1.9,2.6,3],[2.5,4.1,1.8,2.8,4,1.65],[2,2.65,3.4,4.25,3.45,2],[2.85,3.6,1.6,2.2,2.35,4.35]][district]:[2.18,3.7,2.56,2.04,2.85,1.8]
-let visible=true,paused=reduced.matches||wasStopped(),dirty=true,seconds=0,raf=0,last=0,renderer,compact=false
+let visible=true,dirty=true,seconds=0,raf=0,last=0,renderer,compact=false
 for(let i=0;i<sites.length;i++){
  const rgb=colors[solo?district:i]
  for(let k=0;k<6;k++)params.set([...rgb,height[k]],(i*6+k)*4)
@@ -84,11 +80,10 @@ function draw(project){
  ribbons=lineData();renderer.draw(cam,seconds,params,-1,ribbons,0)
  const stageTop=stage.offsetTop
  const rects=[]
- const center=project3(0,compact?2.38:2.55,0)
+ const center=project3(0,markY,0)
  const menuBottom=compact?2:$('menu').parentElement.offsetHeight+14
  const sizes=labels.map(button=>[button.offsetWidth,button.offsetHeight])
- $('hub').style.left=center.x.toFixed(1)+'px'
- $('hub').style.top=(stageTop+center.y).toFixed(1)+'px'
+ positionHub(center.x,stageTop+center.y,unit*center.f*markWidth)
  labels.forEach((button,i)=>{
   const site=sites[i],p=project3(site.x,3.98,site.z)
   const [width,height]=sizes[i]
@@ -107,6 +102,7 @@ function draw(project){
 function tick(now){
  raf=0
  if(document.hidden||!visible||!renderer)return
+ const paused=reduced.matches
  const dt=Math.min(.095,(now-last)/1000)
  if(dirty||(!paused&&dt>=(compact?.055:.045))){
    if(!paused)seconds+=dt
@@ -114,20 +110,21 @@ function tick(now){
  }
  if(!paused)raf=requestAnimationFrame(tick)
 }
-function motion(){
- const title=paused?'動きを再生':'動きを止める'
- $('motion').title=title;$('motion').setAttribute('aria-label',title)
- $('motion').setAttribute('aria-pressed',String(paused))
- update()
-}
 // Keep the parent link over the matching landmark in the still artwork.
+function positionHub(x,y,size){
+ const hit=$('hub')
+ hit.style.left=x.toFixed(1)+'px'
+ hit.style.top=y.toFixed(1)+'px'
+ hit.style.width=hit.style.height=Math.max(44,size*1.1).toFixed(1)+'px'
+}
 let stillObserver
 function placeStill(){
  if(renderer||!$('hub'))return
  const w=stage.clientWidth,h=stage.clientHeight,phone=stage.offsetTop>0
  const scale=phone?Math.max(w/390,h/466):Math.max(w/1560,h/900)
- $('hub').style.left=(phone?w*.5:w*.72-56.16*scale)+'px'
- $('hub').style.top=(stage.offsetTop+h*.5+(phone?6:14)*scale)+'px'
+ const dx=phone?0:-56.16*scale
+ const dy=phone?-3:-44
+ positionHub(w*(phone?.5:.72)+dx,stage.offsetTop+h*.5+dy*scale,(phone?54:119)*scale)
  stage.classList.add('still')
 }
 function fallback(){
@@ -142,12 +139,7 @@ function fallback(){
 function start(){
  try{renderer=initGL(canvas)}catch(e){console.warn(e.message);fallback();return}
  document.body.classList.remove('no-gl')
- $('motion').onclick=()=>{
-   paused=!paused
-   try{if(paused)sessionStorage.setItem(motionKey,'1');else sessionStorage.removeItem(motionKey)}catch{}
-   motion()
- }
- const sync=()=>{paused=reduced.matches||wasStopped();motion()}
+ const sync=()=>{last=performance.now();update()}
  reduced.addEventListener('change',sync)
  window.addEventListener('pageshow',e=>{if(e.persisted)sync()})
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fallback()})
@@ -159,7 +151,6 @@ function start(){
  new IntersectionObserver(([v])=>{
    if(visible!==v.isIntersecting){visible=v.isIntersecting;if(!visible){cancelAnimationFrame(raf);raf=0}else update()}
  }).observe(stage)
- motion()
  try{resize()}catch(e){console.warn(e.message);fallback();return}
  new ResizeObserver(()=>{if(renderer)resize()}).observe(stage)
  document.fonts.ready.then(update)
