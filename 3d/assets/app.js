@@ -93,7 +93,7 @@
   const box=link.getBoundingClientRect(),frame=scene.getBoundingClientRect()
   const x=box.left+box.width/2-frame.left,y=box.top+box.height/2-frame.top
   const origin=x+'px '+y+'px'
-  const active=scene.animate([{transformOrigin:origin,transform:'scale(1)'},{transformOrigin:origin,transform:'scale(1.19)',opacity:.56}],{duration:190,easing:'cubic-bezier(.32,0,.64,1)',fill:'forwards'})
+  const active=scene.animate([{transformOrigin:origin,transform:'scale(1)'},{transformOrigin:origin,transform:'scale(1.075)',opacity:.91}],{duration:190,easing:'cubic-bezier(.32,0,.64,1)',fill:'forwards'})
   flight=active
   event.preventDefault()
   const go=()=>{if(flight===active){flight=null;active.cancel();location.assign(link.href)}}

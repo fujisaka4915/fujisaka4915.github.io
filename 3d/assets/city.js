@@ -218,7 +218,7 @@ function* mesh(scene){
 
 function* initGL(canvas,scene){
  const {emblemOnly,solo}=scene;
- const gl=canvas.getContext('webgl2',{alpha:false,depth:true,antialias:false,powerPreference:'default'});
+ const gl=canvas.getContext('webgl2',{alpha:scene.retain,preserveDrawingBuffer:scene.retain,depth:false,antialias:false,powerPreference:'default'});
  if(!gl)throw Error('WebGL 2 unavailable');
  const header=`#version 300 es
  precision highp float;
@@ -371,17 +371,22 @@ function* initGL(canvas,scene){
      float h=hash(floor(coord)+id*29.);
      float hh=hash(vec2(floor(coord.x),id*.35));
      float shimmer=.52+.48*sin(wp.x*3.5+wp.z*2.2+wp.y*.9);
-     float windows=(1.-dash(coord.x,.066))*(1.-dash(coord.y,.095));
+     // Avoid single-pixel window shimmer on high density, small screens.
+     float footprint=max(fwidth(coord.x),fwidth(coord.y));
+     float detail=1.-smoothstep(.48,1.2,footprint);
+     float windows=mix(.54,(1.-dash(coord.x,.066))*(1.-dash(coord.y,.095)),detail);
+     h=mix(.592,h,detail);
      vec3 dark=vec3(.035,.079,.14);
      // Cool, reflected light on smoked glass, with a darker base.
      float sky=smoothstep(.6,4.7,wp.y);
      float reflection=pow(.5+.5*cos(wp.x*1.6+wp.z*.89+wp.y*.74-t*.15),9.);
+     float bevel=1.-smoothstep(.0,max(.02,fwidth(v.x)*1.3),v.x);
      col=dark+tint*(.084+.196*shimmer+.08*hh)*l;
      col+=vec3(.58,.79,.96)*(.052*sky+.105*reflection)*(.42+l);
      col+=tint*(.10+.78*pow(h,3.15))*windows*(.52+.67*l);
      col+=mix(vec3(.80,.88,1.),tint,.46)*windows*step(.92,h)*.42;
-     col+=tint*(stripe*dash(coord.y,.019)*.39+(1.-stripe)*dash(coord.x,.056)*.46);
-     col+=mix(tint,vec3(.83,.94,1.),.27)*.46*(1.-smoothstep(.005,.044,v.x));
+     col+=tint*(stripe*dash(coord.y,.019)*.36+(1.-stripe)*dash(coord.x,.056)*.42)*(.68+.32*detail);
+     col+=mix(tint,vec3(.83,.94,1.),.34)*.39*bevel;
      float band=.5+.5*cos(wp.y*1.58-t*1.32+wp.x*.34+wp.z*.41);
      col+=tint*windows*.23*pow(band,9.);
      col*=amount*(.64+.36*smoothstep(.35,1.6,wp.y));
@@ -396,8 +401,8 @@ function* initGL(canvas,scene){
      vec3 paint=texture(emblem,v).rgb;
      float crest=smoothstep(.56,.72,paint.g);
      float sweep=pow(.5+.5*cos(6.28318*(v.x*.71+v.y*.46)-t*.78),14.);
-     vec3 enamel=paint*vec3(.85,.79,.96)+vec3(.02,.11,.18);
-     col=enamel+vec3(.16,.20,.24)*sweep+vec3(.03,.055,.05)*crest;
+     vec3 enamel=paint*vec3(.89,.84,.96)+vec3(.014,.079,.147);
+     col=enamel+vec3(.134,.174,.19)*sweep+vec3(.03,.055,.05)*crest;
    }else if(kind==11.||kind==13.){
      float rim=clamp(.65+.21*l-.29*k+.12*cos(11.*v.x+t*.73),.2,1.);
      col=mix(vec3(.05,.43,.89),vec3(.86,1.,1.),rim)*(kind==11.?1.:.76);
@@ -479,8 +484,8 @@ function* initGL(canvas,scene){
  out vec4 frag;
  void main(){
    vec3 c=texture(src,uv).rgb;
-   vec3 bloom=texture(small,uv).rgb*.46+texture(wide,uv).rgb*.74;
-   c+=bloom*(1.-c*.58);
+   vec3 bloom=texture(small,uv).rgb*.38+texture(wide,uv).rgb*.61;
+   c+=bloom*(1.-c*.76);
    vec2 q=(uv-.5)*vec2(1.,.95);
    c*=1.-.68*dot(q,q);
    c+=vec3(.015,.043,.077)*uv.y;
@@ -512,6 +517,10 @@ function* initGL(canvas,scene){
      if(gl.isContextLost())return;
      gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,paint);
      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,photo);
+     gl.generateMipmap(gl.TEXTURE_2D);
+     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
      gl.activeTexture(gl.TEXTURE0);
    };
    if(scene.art)apply(scene.art);
@@ -550,7 +559,9 @@ function* initGL(canvas,scene){
  }
  function resize(w,h){
    if(w===width&&h===height)return;
-   width=canvas.width=w;height=canvas.height=h;
+   if(canvas.width!==w)canvas.width=w;
+   if(canvas.height!==h)canvas.height=h;
+   width=w;height=h;
    targets.forEach(x=>x.dispose());aa?.dispose();aa=null;
    const ms=w*h<1700000&&scene.highQuality?samples:0;
    if(ms)aa=target(w,h,true,ms);
@@ -558,6 +569,9 @@ function* initGL(canvas,scene){
  }
  const tex=(unit,target)=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,target.tex)};
  function draw(cam,time,arr,active,arcs,particles){
+   // Never resize the onscreen buffer in a different task from its first draw.
+   if(!cam.pw||!cam.ph||gl.isContextLost())return;
+   resize(cam.pw,cam.ph);
    const {yaw,pitch,x,z,cy,sx,sy,w,h}=cam;
    const bind=sh=>{
      sh.use();gl.uniform1f(sh.entrance,cam.entrance??1);gl.uniform2f(sh.size,width,height);gl.uniform1f(sh.t,time);
@@ -592,7 +606,7 @@ function* initGL(canvas,scene){
    tex(0,base);tex(1,targets[2]);tex(2,targets[4]);
    gl.uniform1i(final.src,0);gl.uniform1i(final.small,1);gl.uniform1i(final.wide,2);gl.drawArrays(gl.TRIANGLES,0,3);
  }
- return {draw,resize};
+ return {draw};
 }
 function project3(x,y,z){
  const dx=x-cam.x,dz=z-cam.z;
@@ -661,8 +675,6 @@ if(typeof document==='undefined'){
        do{frame=iterator.next()}while(!frame.done)
        engine=frame.value;params=m.params;m.scene.art?.close()
        self.postMessage('ready')
-     }else if(m.resize){
-       engine.resize(...m.resize)
      }else if(m.cam){
        if(m.arcs){ribbon=m.arcs;ribbon.version=m.version}
        engine.draw(m.cam,m.time,params,-1,ribbon,0)

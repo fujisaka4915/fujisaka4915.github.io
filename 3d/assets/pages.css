@@ -37,9 +37,9 @@ body:not(.no-gl) .banner .backdrop{background-image:none}
 @media(prefers-reduced-motion:reduce){.tile:hover img{transform:none}}
 .backdrop{background:url('overview.webp') right 44%/90% auto no-repeat}
 .backdrop:after{content:'';background:linear-gradient(90deg,#050e1c 5%,#050e1cf0 28%,#050e1ca6 45%,#050e1c12 66%,transparent 80%),linear-gradient(#050e1cd6,transparent 35%,transparent 85%,#07122288)}
-.core .backdrop{background-image:url('d0.webp');background-size:59% auto;background-position:right 37%}
+.core .backdrop{background-image:url('emblem.webp')}
 .network .backdrop{background-image:url('d3.webp');background-size:60% auto;background-position:right 40%}
-.profile-img .backdrop{background-image:url('d2.webp');background-size:55% auto;background-position:right 54%}
+
 .map-img .backdrop{background-size:104% auto;background-position:40% 63%}
 .intro{width:57%}
 .intro h1{font-size:clamp(36px,3.85vw,76px);margin-top:.3em;line-height:1.48;letter-spacing:.04em;text-wrap:balance}
@@ -200,7 +200,7 @@ dd{margin:0;overflow-wrap:anywhere}
  .district p{font-size:14px}
  .summary button{font-size:14px}
 }
-@media(max-width:900px) and (max-height:745px){
+@media(max-width:375px),(min-width:541px) and (max-width:900px) and (orientation:landscape){
  :root{--bar:61px}
  .city .copy{min-height:250px;padding-top:calc(var(--bar) + 12px)}
  .city .copy h1{font-size:28px;margin-top:.3em}
@@ -344,11 +344,11 @@ dd{margin:0;overflow-wrap:anywhere}
 @media(forced-colors:active){#atlas [aria-pressed=true]{outline:2px solid Highlight}}
 @media print{#atlas{display:none}}
 /* Keep the same symbol on arrival, even if this device can't render WebGL. */
-body[data-page=about] .banner.core .backdrop{
+.banner.core .backdrop{
  background-size:auto 100%;background-position:calc(50% + 23.3vw) center
 }
-body.no-gl[data-page=about] .core .backdrop{background-image:url('emblem.webp')}
-body[data-page=about] .core .backdrop:after{background:linear-gradient(90deg,#050e1c 4%,#050e1cef 33%,#050e1c88 51%,transparent 64%,transparent 91%,#050e1cb3),linear-gradient(#050e1ce0,transparent 38%,transparent 88%,#071222c9)}
+body.no-gl .banner.core .backdrop{background-image:url('emblem.webp')}
+.banner.core .backdrop:after{background:linear-gradient(90deg,#050e1c 4%,#050e1cef 33%,#050e1c88 51%,transparent 64%,transparent 91%,#050e1cb3),linear-gradient(#050e1ce0,transparent 38%,transparent 88%,#071222c9)}
 .district .scroll svg{transform:rotate(90deg)}
 .choices .cta{margin-top:0}
 .shop-guide .official{display:inline-flex;align-items:center;min-height:44px;gap:10px;color:var(--bright);position:relative}
@@ -368,17 +368,17 @@ footer small{display:flex;align-items:center;justify-content:space-between;font-
 .back-top{display:flex;align-items:center;gap:.8em;min-height:44px}
 .back-top svg{width:18px;transform:rotate(-90deg)}
 @media(min-width:681px) and (max-width:900px){
- body[data-page=about] .banner.core .backdrop{background-size:52% auto;background-position:right center}
- body[data-page=about] .core .backdrop:after{background:linear-gradient(90deg,#050e1c 27%,#050e1cce 52%,transparent 72%),linear-gradient(#050e1c88,transparent 35%,transparent 91%,#071222)}
+ .banner.core .backdrop{background-size:52% auto;background-position:right center}
+ .banner.core .backdrop:after{background:linear-gradient(90deg,#050e1c 27%,#050e1cce 52%,transparent 72%),linear-gradient(#050e1c88,transparent 35%,transparent 91%,#071222)}
 }
 @media(max-width:1024px){
  footer{display:grid;grid-template-columns:1fr 1.6fr;gap:26px}
  footer>div:first-child, footer small{grid-column:1/-1}
 }
 @media(max-width:680px){
- body[data-page=about] .banner.core{padding-bottom:clamp(228px,59vw,292px)}
- body[data-page=about] .banner.core .backdrop{height:clamp(250px,66vw,320px);background-position:center bottom;background-size:auto 100%}
- body[data-page=about] .core .backdrop:after{background:linear-gradient(#050e1c,transparent 25%,transparent 87%,#071222),linear-gradient(90deg,#050e1cb8,transparent 18%,transparent 82%,#050e1cb8)}
+ .banner.core{padding-bottom:clamp(228px,59vw,292px)}
+ .banner.core .backdrop{height:clamp(250px,66vw,320px);background-position:center bottom;background-size:auto 100%}
+ .banner.core .backdrop:after{background:linear-gradient(#050e1c,transparent 25%,transparent 87%,#071222),linear-gradient(90deg,#050e1cb8,transparent 18%,transparent 82%,#050e1cb8)}
  footer{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:22px 4vw}
  footer .firm-links{grid-column:1/-1;grid-template-columns:1fr 1fr;column-gap:4vw}
  .firm-links a:nth-child(odd){grid-column:1}
@@ -393,9 +393,43 @@ footer small{display:flex;align-items:center;justify-content:space-between;font-
 @media print{footer a.back-top{display:none}footer{display:block}}
 /* Don't fetch a second city image unless the renderer really needs it. */
 @media(scripting:enabled){
- body.no-gl #stage:not(.still),body.no-gl .banner:not([data-render=still]) .backdrop{background-image:none!important}
+ body.no-gl #stage:not(.still):not(.retained),body.no-gl .banner:not([data-render=still]) .backdrop:not(.retained){background-image:none!important}
 }
 body.no-gl #stage.still{background-repeat:no-repeat}
+/* Keep a complete scene behind WebKit's transparent drawing surface. */
+#view:not(.district) #stage.retained{background: url('overview.webp') 72% 50% / cover no-repeat}
+.district #stage.retained{background:var(--still) right center/60% auto no-repeat}
+body .banner.core .backdrop.retained{background-image:url('emblem.webp')}
+@media(max-width:900px),(max-aspect-ratio:9/10){
+ .no-gl #stage.still~.points [data-i]{display:flex}
+ #view:not(.district) #stage.retained,.no-gl #view:not(.district) #stage.still{background:url('overview-m.webp') center/contain no-repeat}
+ .district #stage.retained{background:var(--still) 55% center/cover no-repeat}
+ .point:not(.hub){padding:.45em .67em;min-height:35px;letter-spacing:.01em}
+ .point:not(.hub):before{content:"";position:absolute;inset:-5px -3px}
+ .cta{min-height:44px}
+ #menu{margin-right:-6px}
+ nav.open{overscroll-behavior:contain;max-height:calc(100svh - var(--bar));padding-bottom:max(24px,env(safe-area-inset-bottom))}
+ .bottom .scroll{gap:12px}
+}
+@media(max-width:540px){
+ /* A width-based stage is stable when in-app browser bars slide in and out. */
+ #view:not(.district){min-height:0}
+ #view:not(.district) #stage{flex:none;min-height:0;height:clamp(346px,108.2vw,550px);margin-top:-6px}
+ #view:not(.district) .bottom{padding-bottom:max(14px,env(safe-area-inset-bottom))}
+ .copy p{line-break:strict}
+ .point:not(.hub){font-size:clamp(12px,3.16vw,14px);box-shadow:0 3px 12px #02132085}
+ .point:not(.hub):after{height:9px}
+ .profile dd{overflow-wrap:anywhere}
+}
+@media(max-width:359px){
+ .point:not(.hub){padding-inline:.44em;min-height:33px}
+}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+ .cta:hover svg{transform:translateX(3px)}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{scroll-behavior:auto!important}
+}
 @media(max-width:680px){
  .atlas-row button{gap:7px}
  .atlas-row b{font-family:Arial,sans-serif;font-variant-numeric:tabular-nums}
