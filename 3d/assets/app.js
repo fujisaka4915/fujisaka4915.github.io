@@ -102,8 +102,11 @@
  })
  if(!$('filters'))return
  const fields=['firm','brand','area','pref'],items=[...document.querySelectorAll('.store')]
- const simplify=t=>t.normalize('NFKC').toLowerCase().replace(/[\s‐\u2011−－–—()〒-]/gu,'').replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+96))
- const searchable=items.map(s=>simplify(s.textContent+(s.dataset.alias||'')))
+ const simplify=t=>t.normalize('NFKC').toLowerCase().replace(/―/g,'ー').replace(/[\s‐\u2011−－–—()〒-]/gu,'').replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+96))
+ const searchable=items.map(s=>simplify([
+   s.querySelector('h2 a').firstChild.textContent,s.querySelector('p').textContent,
+   s.querySelector('.tel').textContent,s.dataset.alias||''
+ ].join(' ')))
  // Only construct directions from published addresses. No location request.
  for(const item of items){
    const address=item.querySelector('p')
@@ -120,6 +123,9 @@
    box.append(address,a)
  }
  const areas=new Map(items.map(s=>[s.dataset.pref,s.dataset.area]))
+ // A bookmarked prefecture with no published branches must not show the entire directory.
+ const emptyMessage=$('empty').textContent
+ let missingPref=false
  function update(save){
   const query=$('q').value.trim().split(/\s+/u).map(simplify)
   for(const opt of $('pref').options){
@@ -128,26 +134,35 @@
   }
   let count=0
   items.forEach((el,i)=>{
-   const match=fields.every(k=>!$(k).value||el.dataset[k].split('|').includes($(k).value))&&query.every(word=>searchable[i].includes(word))
-   el.hidden=!match
+   const match=!missingPref&&fields.every(k=>!$(k).value||el.dataset[k].split('|').includes($(k).value))&&query.every(word=>searchable[i].includes(word))
+   if(el.hidden===match)el.hidden=!match
    if(match)count++
   })
   document.dispatchEvent(new CustomEvent('stores:change',{detail:{fields,query,searchable}}))
   $('count').textContent='検索結果　'+count+'件'
+  $('empty').textContent=missingPref?'この都道府県に掲載店舗はありません。検索条件を変更してください。':emptyMessage
   $('empty').hidden=count>0
   const params=new URLSearchParams()
   fields.forEach(k=>{if($(k).value)params.set(k,$(k).value)})
-  $('reset').disabled=!params.size&&!$('q').value
+  $('reset').disabled=!missingPref&&!params.size&&!$('q').value
   if(!file&&save)history.replaceState(null,'',location.pathname+(params.size?'?'+params:''))
  }
  const init=new URLSearchParams(location.search)
  for(const k of fields){
   $(k).value=init.get(k)||''
-  if($(k).selectedIndex===-1)$(k).value=''
-  $(k).addEventListener('change',()=>update(true))
+  if($(k).selectedIndex===-1){
+    $(k).value=''
+    if(k==='pref'&&/^[一-龥々]{2,3}[都道府県]$/.test(init.get(k)||''))missingPref=true
+  }
+  $(k).addEventListener('change',()=>{missingPref=false;update(true)})
  }
- $('q').addEventListener('input',()=>update(false))
+ $('q').addEventListener('input',()=>{
+  const clearStale=missingPref
+  missingPref=false
+  update(clearStale)
+ })
  $('reset').onclick=()=>{
+  missingPref=false
   for(const k of fields.concat('q'))$(k).value=''
   update(true);$('q').focus({preventScroll:true})
  }

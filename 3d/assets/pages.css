@@ -220,6 +220,25 @@ dd{margin:0;overflow-wrap:anywhere}
 .privacy .official{position:relative;text-decoration:underline;text-underline-offset:4px}
 .privacy .official svg{width:1em;height:1em;vertical-align:middle;margin-inline:.35em}
 .shop-guide{margin:0 0 1.3rem;color:var(--muted);font-size:14px;line-height:1.85}
+.shop-guide [role=group]{display:flex;flex-wrap:wrap;gap:0 clamp(16px,3vw,40px);align-items:center;margin-top:4px}
+/* Reserve the size of searchable controls while the deferred script starts. */
+@media (scripting:enabled) {
+ #atlas[hidden],#filters[hidden],#reset[hidden]{visibility:hidden}
+ #atlas[hidden]{display:block!important}
+ #filters[hidden]{display:grid!important}
+ #reset[hidden]{display:flex!important}
+}
+#empty:not([hidden]){line-height:1.85;margin-bottom:1rem}
+@media screen {
+ #results .store{content-visibility:auto;contain-intrinsic-block-size:auto 110px}
+}
+@media screen and (max-width:900px){
+ #results .store{contain-intrinsic-block-size:auto 200px}
+}
+@media screen and (max-width:680px){
+ #results .store{contain-intrinsic-block-size:auto 240px}
+ .shop-guide [role=group] .official{gap:5px}
+}
 .news-entry{justify-content:space-between}
 .news-text,.news-article{overflow-wrap:anywhere;min-width:0}
 .news-meta{display:flex;align-items:baseline;gap:.5em 1.5em;font-size:14px;flex-wrap:wrap;color:var(--bright);margin-bottom:.85em}
