@@ -30,13 +30,13 @@ const sites=emblemOnly?[]:solo?[{x:0,z:0,design:district}]:Array.from({length:6}
 const cam={x:0,z:0,pitch:basePitch,yaw:focusYaw,cx:.68,cy:.58}
 const arcs=solo?[]:sites.map((s,i)=>({
  a:[s.x,1.2,s.z],b:[sites[(i+1)%6].x,1.2,sites[(i+1)%6].z],
- clr:[.18,.59,.88],lift:1.75,thick:.045,intensity:.72,phase:i*.13}))
+ clr:[.18,.59,.88],lift:1.75,thick:.045,intensity:.72,phase:i/6+.055}))
 if(!shot&&!solo)for(const [i,s] of sites.entries()){
  const color=districtTints[i].map((c,k)=>c*.48+[.12,.58,1][k]*.52)
- arcs.push({a:[s.x,.52,s.z],b:[s.x*.365,.44,s.z*.365],clr:color,lift:.59,thick:.032,intensity:.29,phase:i*.33})
+ arcs.push({a:[s.x,.52,s.z],b:[s.x*.365,.44,s.z*.365],clr:color,lift:.59,thick:.032,intensity:.29,phase:i/6})
 }
 if(shot?.spokes)for(const [i,s] of sites.entries()){
- arcs.push({a:[0,1.62,0],b:[s.x,1.35,s.z],clr:[.34,.8,1],lift:2.5,thick:.048,intensity:.6,phase:i*.21})
+ arcs.push({a:[0,1.62,0],b:[s.x,1.35,s.z],clr:[.34,.8,1],lift:2.5,thick:.048,intensity:.6,phase:i/6})
 }
 const particles=[]
 const params=new Float32Array(42*4)
@@ -81,8 +81,18 @@ function resize(){
  if(!retain||!cam.pw){
    cam.pw=Math.round(w*ratio);cam.ph=Math.round(h*ratio)
  }
- cam.w=w;cam.h=h
+ cam.w=w;cam.h=h;cam.eco=eco
+ // Zoom can move the stage below the fold. Keep the links focusable at
+ // their new positions while offscreen rendering sleeps.
+ if(overview&&renderer&&!visible&&presented)positionLandmarks(frameOverview(w,h))
  update()
+}
+function frameOverview(w,h){
+ cam.cx=compact?.5:.684
+ cam.cy=compact?.572:.591
+ const unit=Math.min(w*(compact?.907:.578)/25,h*(compact?.872:.697)/19.7)
+ cam.sx=unit;cam.sy=unit
+ return unit
 }
 // Keep the geometry and projected labels while only the shader clock advances.
 let ribbons
@@ -116,16 +126,16 @@ function draw(project){
   ribbons=lineData();renderer.draw(cam,seconds,params,-1,ribbons,0)
   return
  }
- cam.cx=compact?.5:.684
- cam.cy=compact?.572:.591
- const unit=Math.min(w*(compact?.907:.578)/25,h*(compact?.872:.697)/19.7)
- cam.sx=unit;cam.sy=unit
+ const unit=frameOverview(w,h)
  ribbons=lineData();renderer.draw(cam,seconds,params,highlight,ribbons,0)
  positionLandmarks(unit)
 }
 function positionLandmarks(unit){
  const {w,h}=cam
  const stageTop=stage.offsetTop
+ // In text-only zoom the links join the flow below the map. Their hit
+ // regions remain projected over the buildings relative to #view.
+ const separateLabels=document.documentElement.hasAttribute('data-large-type')
  const rects=[]
  const center=project3(0,markY,0)
  const menuBottom=compact?2:$('menu').parentElement.offsetHeight+14
@@ -154,8 +164,8 @@ function positionLandmarks(unit){
   const anchor=project3(site.x,1.67,site.z)
   const target=button.querySelector('.landmark')
   if(target){
-   target.style.left=(width*.5+anchor.x-x).toFixed(1)+'px'
-   target.style.top=(height+anchor.y-y).toFixed(1)+'px'
+   target.style.left=(separateLabels?anchor.x:width*.5+anchor.x-x).toFixed(1)+'px'
+   target.style.top=(separateLabels?stageTop+anchor.y:height+anchor.y-y).toFixed(1)+'px'
    target.style.width=Math.max(46,unit*anchor.f*5.94).toFixed(1)+'px'
    target.style.height=Math.max(44,unit*anchor.f*5.58).toFixed(1)+'px'
   }
@@ -202,7 +212,6 @@ function present(){
  document.body.classList.remove('no-gl')
  if(banner)delete banner.dataset.render
 }
-let stillObserver
 function placeStill(){
  if(renderer||!$('hub'))return
  const w=stage.clientWidth,h=stage.clientHeight,phone=stage.offsetTop>0
@@ -225,10 +234,6 @@ function placeStill(){
 function fallback(){
  presented=false;renderer=null;stage.classList.add('still');document.body.classList.add('no-gl')
  if(banner)banner.dataset.render='still'
- if($('hub')&&!stillObserver){
-   stillObserver=new ResizeObserver(placeStill)
-   stillObserver.observe(stage)
- }
  placeStill()
 }
 function sceneOptions(){
@@ -345,7 +350,13 @@ function start(){
  canvas.addEventListener('webglcontextrestored',prepare)
  document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelAnimationFrame(raf);raf=0}else update()})
  new IntersectionObserver(([v])=>{
-   if(visible!==v.isIntersecting){visible=v.isIntersecting;if(!visible&&presented){cancelAnimationFrame(raf);raf=0}else update()}
+   if(visible!==v.isIntersecting){
+     visible=v.isIntersecting
+     if(!visible&&presented){
+       cancelAnimationFrame(raf);raf=0
+       if(overview&&renderer&&dirty)positionLandmarks(frameOverview(cam.w,cam.h))
+     }else update()
+   }
  }).observe(stage)
  const mobileWorker=!retain&&renderURL&&location.protocol!=='file:'&&innerWidth<=900&&!reduced.matches&&
    window.Worker&&window.OffscreenCanvas&&canvas.transferControlToOffscreen&&window.createImageBitmap
@@ -354,7 +365,17 @@ function start(){
    // Give the small, interactive poster a paint before worker setup.
    requestAnimationFrame(()=>requestAnimationFrame(launchScene))
  }else launchScene()
- new ResizeObserver(()=>{if(renderer)resize()}).observe(stage)
+ // Text-only zoom and font swaps may move a fixed-size canvas relative to
+ // its links. Observe the copy and text, never the positioned hit targets.
+ const layout=new ResizeObserver(()=>{
+   if(renderer)resize()
+   else if(overview&&(stage.classList.contains('preparing')||stage.classList.contains('still')))placeStill()
+ })
+ layout.observe(stage)
+ if(overview){
+   layout.observe(document.querySelector('#view .copy'))
+   for(const label of labels)layout.observe(label.querySelector('span:not(.landmark)'))
+ }
  if(retain){
    let settling
    const refresh=()=>{
