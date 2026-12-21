@@ -9,6 +9,8 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const shots={
  about:     {emblem:true,yaw:-.26,pitch:.37,extent:6.3},
  group:     {yaw:.08,pitch:.58,extent:17.4},
+ contact:   {yaw:.26,pitch:.70,extent:18.2,spokes:true},
+ sitemap:   {yaw:-.29,pitch:.77,extent:20.4},
  business:  {yaw:-.36,pitch:.48,extent:14.7,spokes:true},
  company:   {emblem:true,yaw:-.26,pitch:.37,extent:6.3},
  stores:    {yaw:.49,pitch:.91,extent:21.1},
@@ -39,7 +41,8 @@ if(shot?.spokes)for(const [i,s] of sites.entries()){
 const particles=[]
 const params=new Float32Array(42*4)
 const colors=districtTints
-const height=solo?[[2.7,4.5,3.2,2.5,1.9,1.6],[3.2,2.1,4.45,3,1.6,2.6],[4.65,2.8,1.6,1.9,2.6,3],[2.5,4.1,1.8,2.8,4,1.65],[2,2.65,3.4,4.25,3.45,2],[2.85,3.6,1.6,2.2,2.35,4.35]][district]:[2.18,3.7,2.56,2.04,2.85,1.8]
+// One skyline per company, shared by the overview, district and directory.
+const heights=[[2.7,4.5,3.2,2.5,1.9,1.6],[3.2,2.1,4.45,3,1.6,2.6],[4.65,2.8,1.6,1.9,2.6,3],[2.5,4.1,1.8,2.8,4,1.65],[2,2.65,3.4,4.25,3.45,2],[2.85,3.6,1.6,2.2,2.35,4.35]]
 const overview=!shot&&!solo
 const limited=navigator.connection?.saveData||navigator.hardwareConcurrency<=4
 // Touch WebKit may discard a composited surface while the browser chrome moves.
@@ -49,7 +52,7 @@ const retain=/iPhone|iPad|iPod/.test(navigator.userAgent)||
 if(retain)stage.classList.add('retained')
 const entryURL=document.currentScript?.src&&new URL(document.currentScript.src)
 const renderURL=entryURL&&new URL('city.js'+entryURL.search,entryURL).href
-let introStart,slowFrames=0,eco=limited
+let introStart,slowFrames=0,eco=limited,highlight=-1
 const newVisit=performance.getEntriesByType('navigation')[0]?.type==='navigate'
 const withinSite=!!window.navigation?.activation?.from?.url||!!document.referrer
 const initialVisit=overview&&newVisit&&!withinSite&&!location.hash
@@ -57,7 +60,8 @@ const approaching=newVisit&&(solo||emblemOnly)
 let visible=true,dirty=true,seconds=0,raf=0,last=0,renderer,compact=false
 for(let i=0;i<sites.length;i++){
  const rgb=colors[solo?district:i]
- for(let k=0;k<6;k++)params.set([...rgb,height[k]],(i*6+k)*4)
+ const heightsForSite=heights[solo?district:i]
+ for(let k=0;k<6;k++)params.set([...rgb,heightsForSite[k]*(solo?1:.88)],(i*6+k)*4)
  params.set([...rgb,1],(36+i)*4)
 }
 function update(){
@@ -68,8 +72,8 @@ function resize(){
  const w=stage.clientWidth,h=stage.clientHeight
  if(w<2||h<2)return
  compact=shot?matchMedia("(max-width:680px)").matches:stage.offsetTop>0
- const budget=eco?850000:compact?1160000:shot?1740000:2560000
- const ratio=Math.min(eco?1.65:compact?2.45:2,devicePixelRatio||1,Math.sqrt(budget/(w*h)))
+ const budget=eco?1130000:compact?1430000:shot?1940000:2940000
+ const ratio=Math.min(eco?2:compact?3:2.25,Math.max(devicePixelRatio||1,eco?1:compact?1.55:1.18),Math.sqrt(budget/(w*h)))
  // Measuring a new CSS box must never clear the currently displayed pixels.
  // Each frame carries its own buffer dimensions, including on the worker.
  // On iOS even a single intrinsic-size change can invalidate the layer.
@@ -83,7 +87,7 @@ function resize(){
 // Keep the geometry and projected labels while only the shader clock advances.
 let ribbons
 function draw(project){
- if(!project&&ribbons){renderer.draw(cam,seconds,params,-1,ribbons,0);return}
+ if(!project&&ribbons){renderer.draw(cam,seconds,params,highlight,ribbons,0);return}
  const {w,h}=cam
  if(shot){
   const tablet=!compact&&w<=900
@@ -112,7 +116,7 @@ function draw(project){
  cam.cy=compact?.572:.591
  const unit=Math.min(w*(compact?.907:.578)/25,h*(compact?.872:.697)/19.7)
  cam.sx=unit;cam.sy=unit
- ribbons=lineData();renderer.draw(cam,seconds,params,-1,ribbons,0)
+ ribbons=lineData();renderer.draw(cam,seconds,params,highlight,ribbons,0)
  positionLandmarks(unit)
 }
 function positionLandmarks(unit){
@@ -124,18 +128,33 @@ function positionLandmarks(unit){
  const sizes=labels.map(button=>[button.offsetWidth,button.offsetHeight])
  positionHub(center.x,stageTop+center.y,unit*center.f*markWidth)
  labels.forEach((button,i)=>{
-  const site=sites[i],p=project3(site.x,3.98,site.z)
+  const site=sites[i],p=project3(site.x,4.4,site.z)
   const [width,height]=sizes[i]
   const lowX=(compact?0:w*.372)+width*.5+6,hiX=w-width*.5-6
   const top=menuBottom+height
-  const bottom=h-(compact?12:104)
-  let y=clamp(p.y-(compact?4:9),top,bottom),x=clamp(p.x,lowX,hiX)
+  const bottom=h-(compact?10:24)
+  let y=clamp(p.y-(compact?9:19),top,bottom),x=clamp(p.x,lowX,hiX)
+  // Leave the roofs and logo visible by labelling front districts at street level.
+  if(i>=2&&i<=4){
+   const foot=project3(site.x,.1,site.z+2.75)
+   y=clamp(foot.y+height+(compact?6:10),top,bottom)
+  }else if(i===0&&compact){
+   y=clamp(y-10,top,bottom)
+  }
   for(const b of rects){
     if(Math.abs(b.x-x)<(width+b.width)*.5+5 && Math.abs(b.y-y)<height+6)y=clamp(b.y+(b.y<y?1:-1)*(height+8),top,bottom)
   }
   rects.push({x,y,width})
   button.style.left=x.toFixed(1)+'px'
   button.style.top=(y+stageTop).toFixed(1)+'px'
+  const anchor=project3(site.x,1.67,site.z)
+  const target=button.querySelector('.landmark')
+  if(target){
+   target.style.left=(width*.5+anchor.x-x).toFixed(1)+'px'
+   target.style.top=(height+anchor.y-y).toFixed(1)+'px'
+   target.style.width=Math.max(46,unit*anchor.f*5.94).toFixed(1)+'px'
+   target.style.height=Math.max(44,unit*anchor.f*5.58).toFixed(1)+'px'
+  }
  })
 }
 function tick(now){
@@ -149,10 +168,10 @@ function tick(now){
  cam.entrance=initialVisit?clamp((now-introStart)/1190,0,1):1
  if(approaching)cam.zoom=1-.115*(1-clamp((now-introStart)/580,0,1))**3
  // Lower fill rate once on slow devices. Don't penalize a tab switch.
- if(!eco&&elapsed<.32&&elapsed>.098&&++slowFrames===9){
+ if(!eco&&elapsed<.32&&elapsed>.112&&++slowFrames===11){
    eco=true;if(!retain)resize()
  }else if(elapsed<.085)slowFrames=0
- if(dirty||(!paused&&dt>=(cam.entrance<1?.03:eco?.078:compact?.055:.045))){
+ if(dirty||(!paused&&dt>=(cam.entrance<1?.029:eco?.062:compact?.044:.032))){
    if(!paused)seconds+=dt
    last=now
    try{
@@ -175,7 +194,7 @@ let presented=false
 function present(){
  if(presented||!renderer)return
  presented=true
- stage.classList.remove('still')
+ stage.classList.remove('still','preparing')
  document.body.classList.remove('no-gl')
  if(banner)delete banner.dataset.render
 }
@@ -183,8 +202,8 @@ let stillObserver
 function placeStill(){
  if(renderer||!$('hub'))return
  const w=stage.clientWidth,h=stage.clientHeight,phone=stage.offsetTop>0
- const scale=phone?Math.min(w/390,h/422):Math.max(w/1560,h/900)
- stage.classList.add('still')
+ const scale=phone?Math.min(w/390,h/422):Math.min(w/1560,h/900)
+ if(!stage.classList.contains('still'))stage.classList.add('preparing')
  // The compact still is a 390 × 422 render. Retain the same six direct links
  // if WebGL is unavailable or lost, including in a landscape letterbox.
  if(phone){
@@ -193,7 +212,10 @@ function placeStill(){
    Object.assign(cam,{w,h,cx:.5,cy:.5+.072*422*scale/h,sx:unit,sy:unit})
    positionLandmarks(unit)
  }else{
-   positionHub(w*.72-56.16*scale,stage.offsetTop+h*.5-42*scale,113*scale)
+   const unit=Math.min(1560*.578/25,900*.697/19.7)*scale
+   compact=false
+   Object.assign(cam,{w,h,cx:.684,cy:.5+.091*900*scale/h,sx:unit,sy:unit})
+   positionLandmarks(unit)
  }
 }
 function fallback(){
@@ -206,7 +228,7 @@ function fallback(){
  placeStill()
 }
 function sceneOptions(){
- return {emblemOnly,solo,sites,limited,retain,cam:{yaw:cam.yaw},smallBanner:matchMedia('(max-width:680px)').matches,highQuality:innerWidth>760&&!eco}
+ return {emblemOnly,solo,sites,limited,retain,cam:{yaw:cam.yaw},smallBanner:matchMedia('(max-width:680px)').matches,highQuality:!eco&&!retain}
 }
 // On compact screens let the GPU thread prepare its own WebGL context.
 // Send geometry once per resize, and coalesce animation ticks while busy.
@@ -247,7 +269,7 @@ async function prepareWorker(){
      clearTimeout(timeout)
      renderer={
        draw(cam,time,params,active,arcs){
-         const next={cam:{...cam},time}
+         const next={cam:{...cam},time,active}
          if(version!==arcs.version||waiting?.arcs){
            version=arcs.version;next.arcs=arcs;next.version=version
          }
@@ -291,6 +313,24 @@ function prepare(){
  advance()
 }
 function start(){
+ if(overview)for(const link of labels){
+   const target=document.createElement('span')
+   target.className='landmark'
+   target.setAttribute('aria-hidden','true')
+   link.append(target)
+   const light=on=>{
+     const next=on?Number(link.dataset.i):-1
+     if(next===highlight)return
+     highlight=next
+     if(renderer)update()
+   }
+   link.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch')light(true)})
+   link.addEventListener('pointerleave',()=>light(false))
+   link.addEventListener('focus',()=>light(true))
+   link.addEventListener('blur',()=>light(false))
+ }
+ // Display the matching poster and its links together on retained surfaces.
+ if(overview&&(retain||stage.offsetTop>0))placeStill()
  const sync=()=>{last=performance.now();resize()}
  reduced.addEventListener('change',sync)
  window.addEventListener('pageshow',e=>{if(e.persisted)sync()})
@@ -300,9 +340,13 @@ function start(){
  new IntersectionObserver(([v])=>{
    if(visible!==v.isIntersecting){visible=v.isIntersecting;if(!visible&&presented){cancelAnimationFrame(raf);raf=0}else update()}
  }).observe(stage)
- if(!retain&&renderURL&&location.protocol!=='file:'&&innerWidth<=900&&!reduced.matches&&
-   window.Worker&&window.OffscreenCanvas&&canvas.transferControlToOffscreen&&window.createImageBitmap)prepareWorker()
- else prepare()
+ const mobileWorker=!retain&&renderURL&&location.protocol!=='file:'&&innerWidth<=900&&!reduced.matches&&
+   window.Worker&&window.OffscreenCanvas&&canvas.transferControlToOffscreen&&window.createImageBitmap
+ const launchScene=()=>mobileWorker?prepareWorker():prepare()
+ if(overview&&mobileWorker){
+   // Give the small, interactive poster a paint before worker setup.
+   requestAnimationFrame(()=>requestAnimationFrame(launchScene))
+ }else launchScene()
  new ResizeObserver(()=>{if(renderer)resize()}).observe(stage)
  if(retain){
    let settling
@@ -313,11 +357,15 @@ function start(){
    window.visualViewport?.addEventListener('resize',refresh,{passive:true})
    window.addEventListener('pageshow',refresh)
  }
- document.fonts.ready.then(()=>{if(renderer)update();else if(stage.classList.contains('still'))placeStill()})
+ document.fonts.ready.then(()=>{if(renderer)update();else if(overview&&(retain||stage.classList.contains('preparing')))placeStill()})
 }
 // Let type and the first listing paint before preparing a large scene.
 const firstCard=document.querySelector('.tiles .tile img')
-if(!reduced.matches&&(firstCard||overview)){
+if(!reduced.matches&&document.body.dataset.page==='stores'){
+ const launch=()=>requestAnimationFrame(()=>setTimeout(start,32))
+ if('requestIdleCallback' in window)requestIdleCallback(launch,{timeout:350})
+ else launch()
+}else if(!reduced.matches&&(firstCard||overview)){
  const firstPaint=firstCard?firstCard.decode().catch(()=>{}):document.fonts.load('16px UD','未来').catch(()=>{})
  const deadline=new Promise(resolve=>setTimeout(resolve,260))
  Promise.race([firstPaint,deadline]).then(()=>requestAnimationFrame(()=>setTimeout(start,0)))

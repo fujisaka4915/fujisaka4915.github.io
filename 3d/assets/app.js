@@ -11,14 +11,7 @@
  const owner=new Map(stores.map(el=>[el.dataset.pref,el.dataset.area]))
  // Keep alternate prefectures selectable. Match the same operator, brand and
  // keyword as the list, with the location facets temporarily lifted.
- document.addEventListener('stores:change',({detail:{fields,query,searchable}})=>{
-  const totals=new Map()
-  const other=fields.filter(key=>key!=='area'&&key!=='pref')
-  stores.forEach(({dataset},i)=>{
-   if(!other.every(key=>!get(key).value||dataset[key].split('|').includes(get(key).value)))return
-   if(!query.every(word=>searchable[i].includes(word)))return
-   for(const key of [dataset.area,dataset.pref])totals.set(key,(totals.get(key)||0)+1)
-  })
+ document.addEventListener('stores:change',({detail:{totals}})=>{
   const city=pref.value,region=owner.get(city)||area.value
   selection.textContent=city||region
   for(const pin of pins){
@@ -90,10 +83,10 @@
      event.detail===0||matchMedia('(prefers-reduced-motion: reduce)').matches)return
   const scene=link.classList.contains('tile')?link.querySelector('img'):$('city')
   if(!scene?.animate||!scene.offsetWidth)return
-  const box=link.getBoundingClientRect(),frame=scene.getBoundingClientRect()
+  const box=(link.querySelector('.landmark')||link).getBoundingClientRect(),frame=scene.getBoundingClientRect()
   const x=box.left+box.width/2-frame.left,y=box.top+box.height/2-frame.top
   const origin=x+'px '+y+'px'
-  const active=scene.animate([{transformOrigin:origin,transform:'scale(1)'},{transformOrigin:origin,transform:'scale(1.075)',opacity:.91}],{duration:190,easing:'cubic-bezier(.32,0,.64,1)',fill:'forwards'})
+  const active=scene.animate([{transformOrigin:origin,transform:'scale(1)'},{transformOrigin:origin,transform:'scale(1.075)'}],{duration:185,easing:'cubic-bezier(.32,0,.64,1)',fill:'forwards'})
   flight=active
   event.preventDefault()
   const go=()=>{if(flight===active){flight=null;active.cancel();location.assign(link.href)}}
@@ -105,23 +98,10 @@
  const simplify=t=>t.normalize('NFKC').toLowerCase().replace(/―/g,'ー').replace(/[\s‐\u2011−－–—()〒-]/gu,'').replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+96))
  const searchable=items.map(s=>simplify([
    s.querySelector('h2 a').firstChild.textContent,s.querySelector('p').textContent,
-   s.querySelector('.tel').textContent,s.dataset.alias||''
+   s.querySelector('.tel').textContent,s.dataset.alias||'',s.querySelector('.operator').textContent,
+   ...s.dataset.brand.split('|').map(b=>({'ソフトバンク':'SoftBank',au:'エーユー'})[b]||'')
  ].join(' ')))
- // Only construct directions from published addresses. No location request.
- for(const item of items){
-   const address=item.querySelector('p')
-   const destination=address.lastChild.textContent.trim()
-   const a=document.createElement('a')
-   a.href='https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(destination)
-   a.className='directions'
-   a.target='_blank';a.rel='noopener noreferrer'
-   a.textContent='Google マップで経路を見る'
-   a.setAttribute('aria-label',a.textContent+'（'+item.querySelector('h2 a').firstChild.textContent+'・新しいタブ）')
-   const box=document.createElement('div')
-   box.className='store-address'
-   address.replaceWith(box)
-   box.append(address,a)
- }
+ const facets=items.map(({dataset:d})=>({firm:d.firm,brands:d.brand.split('|'),area:d.area,pref:d.pref}))
  const areas=new Map(items.map(s=>[s.dataset.pref,s.dataset.area]))
  // A bookmarked prefecture with no published branches must not show the entire directory.
  const emptyMessage=$('empty').textContent
@@ -132,16 +112,25 @@
    opt.disabled=!!(opt.value&&$('area').value&&areas.get(opt.value)!==$('area').value)
    if(opt.selected&&opt.disabled)$('pref').value=''
   }
-  let count=0
+  let count=0,keywordMatches=0
+  const firm=$('firm').value,brand=$('brand').value,area=$('area').value,pref=$('pref').value
+  const totals=new Map()
   items.forEach((el,i)=>{
-   const match=!missingPref&&fields.every(k=>!$(k).value||el.dataset[k].split('|').includes($(k).value))&&query.every(word=>searchable[i].includes(word))
+   const found=query.every(word=>searchable[i].includes(word))
+   if(found)keywordMatches++
+   const shop=facets[i]
+   const possible=found&&(!firm||firm===shop.firm)&&(!brand||shop.brands.includes(brand))
+   if(possible)for(const key of [shop.area,shop.pref])totals.set(key,(totals.get(key)||0)+1)
+   const match=possible&&!missingPref&&(!area||shop.area===area)&&(!pref||shop.pref===pref)
    if(el.hidden===match)el.hidden=!match
    if(match)count++
   })
-  document.dispatchEvent(new CustomEvent('stores:change',{detail:{fields,query,searchable}}))
+  document.dispatchEvent(new CustomEvent('stores:change',{detail:{totals}}))
   $('count').textContent='検索結果　'+count+'件'
-  $('empty').textContent=missingPref?'この都道府県に掲載店舗はありません。検索条件を変更してください。':emptyMessage
+  $('empty').textContent=missingPref?'リンク先の都道府県に掲載店舗はありません。「条件を解除」で全店舗を表示できます。':emptyMessage
   $('empty').hidden=count>0
+  $('broaden').hidden=count>0||!query.some(Boolean)||!keywordMatches
+  if(!$('broaden').hidden)$('broaden').textContent='キーワードだけで検索（'+keywordMatches+'件）'
   const params=new URLSearchParams()
   fields.forEach(k=>{if($(k).value)params.set(k,$(k).value)})
   $('reset').disabled=!missingPref&&!params.size&&!$('q').value
@@ -161,10 +150,37 @@
   missingPref=false
   update(clearStale)
  })
+ const summary=document.querySelector('.summary'),filters=$('filters')
+ const jump=target=>{
+  target.focus({preventScroll:true})
+  target.scrollIntoView({block:'start',behavior:'instant'})
+ }
+ filters.tabIndex=-1
+ $('refine').onclick=()=>jump(filters)
+ if('IntersectionObserver' in window){
+  const observer=new IntersectionObserver(([entry])=>{
+   $('refine').hidden=entry.boundingClientRect.bottom>0
+  })
+  observer.observe(filters)
+ }else $('refine').hidden=false
+ $('q').addEventListener('keydown',event=>{
+  if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229){
+   event.preventDefault()
+   jump(summary)
+  }
+ })
+ $('broaden').onclick=()=>{
+  missingPref=false
+  for(const k of fields)$(k).value=''
+  update(true)
+  jump(summary)
+ }
  $('reset').onclick=()=>{
   missingPref=false
   for(const k of fields.concat('q'))$(k).value=''
-  update(true);$('q').focus({preventScroll:true})
+  update(true)
+  if(!$('refine').hidden)jump(filters)
+  else $('q').focus()
  }
  $('filters').hidden=$('reset').hidden=false
  update(false)
