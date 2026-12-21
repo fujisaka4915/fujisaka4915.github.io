@@ -106,9 +106,13 @@ function draw(project){
   return
  }
  if(solo){
-  cam.cx=compact?.5:.715
-  cam.cy=compact?.608:.65
-  cam.sx=cam.sy=.9*Math.min(w*(compact?.128:.062),h*.119)
+  // In a stacked layout the header and copy are already outside the canvas.
+  const bar=compact?0:document.querySelector('header').offsetHeight
+  const {left,right,top,bottom}=renderer.bounds
+  const scale=Math.min(w*(compact?.78:.36)/(right-left),(h-bar)*(compact?.74:.80)/(bottom-top))
+  cam.cx=(compact?.5:.715)-(left+right)*scale/(2*w)
+  cam.cy=((h+bar)-(top+bottom)*scale)/(2*h)
+  cam.sx=cam.sy=scale
   ribbons=lineData();renderer.draw(cam,seconds,params,-1,ribbons,0)
   return
  }
@@ -228,7 +232,9 @@ function fallback(){
  placeStill()
 }
 function sceneOptions(){
- return {emblemOnly,solo,sites,limited,retain,cam:{yaw:cam.yaw},smallBanner:matchMedia('(max-width:680px)').matches,highQuality:!eco&&!retain}
+ return {emblemOnly,solo,sites,limited,retain,cam:{yaw:cam.yaw,pitch:cam.pitch},
+   fitHeights:solo&&!shot?heights[district]:null,
+   smallBanner:matchMedia('(max-width:680px)').matches,highQuality:!eco&&!retain}
 }
 // On compact screens let the GPU thread prepare its own WebGL context.
 // Send geometry once per resize, and coalesce animation ticks while busy.
@@ -265,9 +271,10 @@ async function prepareWorker(){
        if(waiting){const next=waiting;waiting=null;paint(next)}
        return
      }
-     if(data!=='ready')return
+     if(!data?.ready)return
      clearTimeout(timeout)
      renderer={
+       bounds:data.bounds,
        draw(cam,time,params,active,arcs){
          const next={cam:{...cam},time,active}
          if(version!==arcs.version||waiting?.arcs){

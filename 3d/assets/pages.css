@@ -117,8 +117,7 @@ dd{margin:0;overflow-wrap:anywhere}
 .unit-3{--still:url("d3.webp")}
 .unit-4{--still:url("d4.webp")}
 .unit-5{--still:url("d5.webp")}
-.no-gl .district #stage{background:var(--still) right center / 60% auto no-repeat}
-.no-gl .district #stage:after{background:linear-gradient(90deg,#06111e 20%,#06111efc 40%,transparent 70%)}
+.no-gl .district #stage{background:none}
 
 .store-wrap{padding-top:clamp(36px,4vw,90px)}
 #filters{display:grid;grid-template-columns:1.6fr 1fr 1.1fr 1fr 1fr;gap:16px}
@@ -167,8 +166,6 @@ dd{margin:0;overflow-wrap:anywhere}
  .district p{font-size:15px;line-height:1.8;max-width:34em}
  .choices{margin-top:21px;gap:12px 20px}.choices .official{font-size:14px;gap:1.1em;padding:.72em 1.3em}
  .choices .go{font-size:14px;gap:.6em}
- .no-gl .district #stage{background-size:cover;background-position:55% center}
- .no-gl .district #stage:after{background:linear-gradient(#071322,transparent 18%,transparent 82%,#060e1c)}
  .point{min-height:36px}
  .summary{margin-top:18px}
  .store{grid-template-columns:1fr 1fr;gap:12px 24px}.store p{grid-row:2;grid-column:1/-1}
@@ -491,12 +488,23 @@ footer small{display:flex;align-items:center;justify-content:space-between;font-
 body.no-gl #stage.still{background-repeat:no-repeat}
 /* Keep a complete scene behind WebKit's transparent drawing surface. */
 #view:not(.district) #stage.retained,.no-gl #view:not(.district) #stage:is(.preparing,.still){background: url('overview.webp') 68.4% 50% / contain no-repeat}
-.district #stage.retained{background:var(--still) right center/60% auto no-repeat}
+/* The backup artwork also keeps the complete roof and plinth below the header. */
+.district #stage:is(.retained,.still):before,body.no-gl .district #stage:before{
+ content:"";position:absolute;inset:calc(var(--bar) + 3%) 1% 5% 42%;pointer-events:none;
+ background:var(--still) center/contain no-repeat;
+ mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent),linear-gradient(transparent,#000 7%,#000 97%,transparent);
+ mask-composite:intersect;
+}
+@media(scripting:enabled){
+ body.no-gl .district #stage:not(.still):not(.retained):before{content:none}
+}
+.district #stage:after{background:linear-gradient(90deg,#050d19fa 0%,#06101df0 14%,#050d19ca 26%,#040c1766 36%,transparent 51%),linear-gradient(#050d19dd,transparent 23%,transparent 85%,#040d19dc)}
 body .banner.core .backdrop.retained{background-image:url('emblem.webp')}
 @media(max-width:900px),(max-aspect-ratio:9/10){
  .no-gl #stage.still~.points [data-i]{display:flex}
  #view:not(.district) #stage.retained,body.no-gl #view:not(.district) #stage,body.no-gl #view:not(.district) #stage:is(.preparing,.still){background:url('overview-m.webp') center/contain no-repeat}
- .district #stage.retained{background:var(--still) 55% center/cover no-repeat}
+ .district #stage:is(.retained,.still):before,body.no-gl .district #stage:before{inset:4% 0 7%}
+ .district #stage:after{background:linear-gradient(#071322,transparent 14%,transparent 87%,#060e1c)}
  .point:not(.hub){padding:.45em .67em;min-height:35px;letter-spacing:.01em}
  .point:not(.hub):before{content:"";position:absolute;inset:-5px -3px}
  .cta{min-height:44px}
